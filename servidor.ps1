@@ -507,6 +507,50 @@ function Procesar-Vista($request, $response) {
     $response.OutputStream.Close()
 }
 
+$maxBytesSubida = 20MB
+$extensionesSubida = @(".pdf",".doc",".docx",".xls",".xlsx",".ppt",".pptx",".txt",".csv",".png",".jpg",".jpeg")
+
+function Limpiar-NombreArchivo($nombre) {
+    $n = [string]$nombre
+    $n = $n -replace "[\\/:*?`"<>|&#%'\x00-\x1F]", "_"
+    return $n.Trim().TrimEnd('.')
+}
+
+function Procesar-Subida($request, $response, $sesion) {
+    $json = "application/json; charset=utf-8"
+    $nombre = Limpiar-NombreArchivo $request.QueryString["nombre"]
+    $depto = [string]$request.QueryString["depto"]
+
+    if ($nombre.Length -eq 0 -or $extensionesSubida -notcontains [System.IO.Path]::GetExtension($nombre).ToLower()) {
+        Enviar-Texto $response 400 '{"ok":false,"error":"Tipo de archivo no permitido"}' $json; return
+    }
+    if ($request.ContentLength64 -le 0 -or $request.ContentLength64 -gt $maxBytesSubida) {
+        Enviar-Texto $response 413 '{"ok":false,"error":"Vacio o mayor a 20 MB"}' $json; return
+    }
+    $carpetaArea = Join-Path $raizDocumentos $sesion.area
+    if (-not (Test-Path $carpetaArea -PathType Container)) {
+        Enviar-Texto $response 404 '{"ok":false,"error":"Area no encontrada"}' $json; return
+    }
+    $destino = $carpetaArea
+    if ($depto -ne "") {
+        $d = Get-ChildItem -Path $carpetaArea -Directory | Where-Object { $_.Name -ceq $depto } | Select-Object -First 1
+        if ($d -eq $null) { Enviar-Texto $response 400 '{"ok":false,"error":"Departamento no existe"}' $json; return }
+        $destino = $d.FullName
+    }
+    $base = [System.IO.Path]::GetFileNameWithoutExtension($nombre)
+    $ext = [System.IO.Path]::GetExtension($nombre)
+    $final = $nombre; $i = 1
+    while (Test-Path (Join-Path $destino $final)) { $final = "$base ($i)$ext"; $i++ }
+
+    $fs = [System.IO.File]::Create((Join-Path $destino $final))
+    try { $request.InputStream.CopyTo($fs) } finally { $fs.Close() }
+
+    $detalle = $final
+    if ($depto -ne "") { $detalle = "$depto\$final" }
+    Registrar-Evento "SUBIDA" $sesion.usuario $sesion.area $detalle
+    Enviar-Texto $response 200 ('{"ok":true,"nombre":"' + (Escapar-Json $final) + '"}') $json
+}
+
 while ($listener.IsListening) {
     $context = $listener.GetContext()
     $request = $context.Request
@@ -544,6 +588,13 @@ while ($listener.IsListening) {
 
         if ($rutaSolicitada -eq "api/vista") {
             Procesar-Vista $request $response
+            continue
+        }
+
+        if ($rutaSolicitada -eq "api/subir" -and $metodo -eq "POST") {
+            $sesion = Obtener-Sesion $request
+            if ($sesion -eq $null) { Enviar-Texto $response 401 '{"ok":false}' $json; continue }
+            Procesar-Subida $request $response $sesion
             continue
         }
 

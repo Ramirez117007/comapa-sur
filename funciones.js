@@ -2,7 +2,7 @@
 // Datos comunes
 // =====================================================
 
-// Lee el parámetro "area" de la URL (ej: login.html?area=tecnica)
+
 const params = new URLSearchParams(window.location.search);
 const areaSolicitada = params.get('area');
 
@@ -26,6 +26,11 @@ function normalizar(texto) {
 // Convierte "documentos/tecnica/Mi archivo #1.pdf" en una URL segura
 function urlSegura(ruta) {
     return ruta.split('/').map(encodeURIComponent).join('/');
+}
+
+// Evita que un nombre de archivo se interprete como HTML
+function esc(t) {
+    return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 // =====================================================
@@ -52,7 +57,7 @@ if (formulario) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ usuario: usuario, password: password, area: areaSolicitada })
         })
-                        .then(respuesta => {
+            .then(respuesta => {
                 if (respuesta.ok) {
                     window.location.href = 'archivos.html';
                 } else if (respuesta.status === 429) {
@@ -133,7 +138,10 @@ if (contenedorArchivos) {
         document.getElementById('modalArchivo').style.display = 'flex';
 
         if (archivo.tipo === 'pdf') {
-            mostrarVisorPdf(contenedorPrevia, url, url, archivo.nombre);
+            contenedorPrevia.innerHTML = `
+                <iframe src="${url}" class="iframe-pdf" title="Vista previa de ${esc(archivo.nombre)}"></iframe>
+                <a href="${url}" target="_blank" class="link-pestana-nueva">Abrir en una pestaña nueva</a>
+            `;
 
         } else if (archivo.tipo === 'imagen') {
             const img = crear('img', 'vista-imagen');
@@ -193,9 +201,10 @@ if (contenedorArchivos) {
                 });
 
         } else {
-            contenedorPrevia.replaceChildren(
-                crear('p', '', 'Este tipo de archivo no se puede previsualizar en el navegador.'),
-                filaAcciones(botonDescargar(url)));
+            contenedorPrevia.innerHTML = `
+                <p>Este tipo de archivo no se puede previsualizar directo en el navegador.</p>
+                <a href="${url}" download class="btn-descargar">Descargar ${esc(archivo.nombre)}</a>
+            `;
         }
     }
 
@@ -263,10 +272,16 @@ if (contenedorArchivos) {
                     const tarjeta = document.createElement('div');
                     tarjeta.className = 'tarjeta-archivo';
                     tarjeta.setAttribute('tabindex', '0'); // para poder llegar con Tab
-                    tarjeta.append(
-                        crear('p', 'nombre-archivo', archivo.nombre),
-                        crear('span', 'tipo-archivo', archivo.tipo.toUpperCase())
-                    );
+
+                    const p = document.createElement('p');
+                    p.className = 'nombre-archivo';
+                    p.textContent = archivo.nombre;
+
+                    const s = document.createElement('span');
+                    s.className = 'tipo-archivo';
+                    s.textContent = archivo.tipo.toUpperCase();
+
+                    tarjeta.append(p, s);
 
                     tarjeta.addEventListener('click', () => abrirModalArchivo(archivo));
                     tarjeta.addEventListener('keydown', (evento) => {
@@ -319,8 +334,37 @@ if (contenedorArchivos) {
                 dibujarArchivos();
             });
 
+            const selDepto = document.getElementById('deptoSubida');
+            const inputArchivo = document.getElementById('archivoSubida');
+            const btnSubir = document.getElementById('btnSubir');
+            const msgSubida = document.getElementById('msgSubida');
+            selDepto.add(new Option('(Sin departamento)', ''));
+            carpetas.forEach(c => selDepto.add(new Option(c, c)));
+
+            btnSubir.addEventListener('click', async () => {
+                const lista = Array.from(inputArchivo.files);
+                if (lista.length === 0) { msgSubida.textContent = 'Elige al menos un archivo.'; return; }
+                btnSubir.disabled = true;
+                const errores = [];
+                for (const f of lista) {
+                    msgSubida.textContent = 'Subiendo ' + f.name + '...';
+                    try {
+                        const r = await fetch('/api/subir?depto=' + encodeURIComponent(selDepto.value) +
+                            '&nombre=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+                        if (r.status === 401) { window.location.href = 'index.html'; return; }
+                        if (!r.ok) {
+                            const d = await r.json().catch(() => ({}));
+                            errores.push(f.name + ': ' + (d.error || 'error'));
+                        }
+                    } catch (e) { errores.push(f.name + ': sin conexión'); }
+                }
+                btnSubir.disabled = false;
+                if (errores.length === 0) { window.location.reload(); }
+                else { msgSubida.textContent = errores.join(' | '); }
+            });
+
             activarPestana(null); // empieza en "Todos"
-            
+
         })
         .catch(error => {
             console.error(error);

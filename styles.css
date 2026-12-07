@@ -650,3 +650,7 @@ html{
 .iframe-pdf{
     height: 60vh;
 }
+
+.barra-subir { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.barra-subir button { padding:8px 16px; background:rgba(121,32,52,1); color:#fff; border:none; border-radius:5px; font-weight:bold; cursor:pointer; }
+.barra-subir button:disabled { opacity:.6; cursor:wait; }

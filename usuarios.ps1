@@ -191,6 +191,95 @@ function Cifrar-ExistentesEnTextoPlano {
     }
 }
 
+
+function Nombre-Valido($n) {
+    return ($n -match '^[^\\/:*?"<>|]+$' -and $n -ceq $n.Trim() -and -not $n.EndsWith('.'))
+}
+
+function Elegir-Area {
+    $areas = @(Obtener-Areas)
+    if ($areas.Count -eq 0) { Write-Host "  No hay carpetas en documentos/." -ForegroundColor Yellow; return $null }
+    for ($i = 0; $i -lt $areas.Count; $i++) { Write-Host ("    {0}) {1}" -f ($i + 1), $areas[$i]) }
+    $n = Elegir-Numero "Numero de gerencia" $areas.Count
+    if ($n -eq 0) { Write-Host "  Opcion no valida." -ForegroundColor Yellow; return $null }
+    return $areas[$n - 1]
+}
+
+function Elegir-Departamento($area) {
+    $ds = @(Get-ChildItem (Join-Path $raizDocumentos $area) -Directory | Sort-Object Name)
+    if ($ds.Count -eq 0) { Write-Host "  Esa gerencia no tiene departamentos." -ForegroundColor Yellow; return $null }
+    for ($i = 0; $i -lt $ds.Count; $i++) { Write-Host ("    {0}) {1}" -f ($i + 1), $ds[$i].Name) }
+    $n = Elegir-Numero "Numero de departamento" $ds.Count
+    if ($n -eq 0) { Write-Host "  Opcion no valida." -ForegroundColor Yellow; return $null }
+    return $ds[$n - 1]
+}
+
+function Mover-APapelera($ruta) {
+    $papelera = Join-Path $carpeta "papelera"
+    if (-not (Test-Path $papelera)) { New-Item -Path $papelera -ItemType Directory | Out-Null }
+    $destino = Join-Path $papelera ((Get-Date -Format "yyyyMMdd-HHmmss") + "_" + (Split-Path $ruta -Leaf))
+    Move-Item -Path $ruta -Destination $destino
+}
+
+function Ver-Departamentos {
+    foreach ($a in (Obtener-Areas)) {
+        Write-Host ""
+        Write-Host "  $a" -ForegroundColor Cyan
+        $ds = @(Get-ChildItem (Join-Path $raizDocumentos $a) -Directory | Sort-Object Name)
+        if ($ds.Count -eq 0) { Write-Host "    (sin departamentos)" }
+        foreach ($d in $ds) {
+            $n = @(Get-ChildItem $d.FullName -File -Recurse).Count
+            Write-Host ("    - {0} ({1} archivo(s))" -f $d.Name, $n)
+        }
+    }
+}
+
+function Crear-Departamento {
+    $area = Elegir-Area; if ($area -eq $null) { return }
+    $nombre = (Read-Host "Nombre del nuevo departamento").Trim()
+    if (-not (Nombre-Valido $nombre)) { Write-Host "  Nombre no valido (no uses \ / : * ? `" < > |)." -ForegroundColor Yellow; return }
+    $ruta = Join-Path (Join-Path $raizDocumentos $area) $nombre
+    if (Test-Path $ruta) { Write-Host "  Ya existe ese departamento." -ForegroundColor Yellow; return }
+    New-Item -Path $ruta -ItemType Directory | Out-Null
+    Write-Host "  Departamento creado." -ForegroundColor Green
+}
+
+function Renombrar-Departamento {
+    $area = Elegir-Area; if ($area -eq $null) { return }
+    $d = Elegir-Departamento $area; if ($d -eq $null) { return }
+    $nuevo = (Read-Host "Nuevo nombre").Trim()
+    if (-not (Nombre-Valido $nuevo)) { Write-Host "  Nombre no valido." -ForegroundColor Yellow; return }
+    if ((Test-Path (Join-Path $d.Parent.FullName $nuevo)) -and ($nuevo -ne $d.Name)) { Write-Host "  Ya existe ese nombre." -ForegroundColor Yellow; return }
+    Rename-Item -Path $d.FullName -NewName $nuevo
+    Write-Host "  Departamento renombrado." -ForegroundColor Green
+}
+
+function Eliminar-Departamento {
+    $area = Elegir-Area; if ($area -eq $null) { return }
+    $d = Elegir-Departamento $area; if ($d -eq $null) { return }
+    $n = @(Get-ChildItem $d.FullName -File -Recurse).Count
+    $c = Read-Host ("Mover '{0}' ({1} archivo(s)) a la papelera? (s/n)" -f $d.Name, $n)
+    if ($c -eq 's') { Mover-APapelera $d.FullName; Write-Host "  Movido a papelera/." -ForegroundColor Green }
+    else { Write-Host "  Cancelado." }
+}
+
+function Eliminar-Archivo {
+    $area = Elegir-Area; if ($area -eq $null) { return }
+    $carpetaArea = Join-Path $raizDocumentos $area
+    $archivos = @(Get-ChildItem $carpetaArea -File -Recurse | Sort-Object FullName)
+    if ($archivos.Count -eq 0) { Write-Host "  No hay archivos en esa gerencia." -ForegroundColor Yellow; return }
+    $prefijo = $carpetaArea.TrimEnd('\') + '\'
+    for ($i = 0; $i -lt $archivos.Count; $i++) {
+        Write-Host ("  {0}) {1}" -f ($i + 1), $archivos[$i].FullName.Substring($prefijo.Length))
+    }
+    $n = Elegir-Numero "Numero del archivo a quitar" $archivos.Count
+    if ($n -eq 0) { Write-Host "  Opcion no valida." -ForegroundColor Yellow; return }
+    $c = Read-Host ("Mover '{0}' a la papelera? (s/n)" -f $archivos[$n - 1].Name)
+    if ($c -eq 's') { Mover-APapelera $archivos[$n - 1].FullName; Write-Host "  Movido a papelera/." -ForegroundColor Green }
+    else { Write-Host "  Cancelado." }
+}
+
+
 # ---------- Menu ----------
 
 while ($true) {
@@ -208,6 +297,11 @@ while ($true) {
     Write-Host "  3) Eliminar usuario"
     Write-Host "  4) Cambiar contrasena de un usuario"
     Write-Host "  5) Cifrar contrasenas existentes en texto plano"
+    Write-Host "  6) Ver departamentos"
+    Write-Host "  7) Crear departamento"
+    Write-Host "  8) Renombrar departamento"
+    Write-Host "  9) Eliminar departamento (a la papelera)"
+    Write-Host "  10) Quitar un archivo (a la papelera)"
     Write-Host "  0) Salir"
 
     $opcion = Read-Host "Elige una opcion"
@@ -218,6 +312,11 @@ while ($true) {
         "3" { Eliminar-Usuario }
         "4" { Cambiar-Password }
         "5" { Cifrar-ExistentesEnTextoPlano }
+        "6"  { Ver-Departamentos }
+        "7"  { Crear-Departamento }
+        "8"  { Renombrar-Departamento }
+        "9"  { Eliminar-Departamento }
+        "10" { Eliminar-Archivo }
         "0" { exit }
         default { Write-Host "  Opcion no valida." -ForegroundColor Yellow }
     }

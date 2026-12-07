@@ -7,7 +7,7 @@
     <title>Mis archivos - COMAPA Sur</title>
     <link rel="stylesheet" href="styles.css">
     <link rel="icon"
-    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💧</text></svg>">
+        href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💧</text></svg>">
 </head>
 
 <body>
@@ -20,10 +20,16 @@
 
     <main class="contenedor-archivos">
         <div class="barra-herramientas">
-    <input type="search" id="buscador" class="buscador"
-           placeholder="Buscar archivo..." aria-label="Buscar archivo">
-    <div id="pestanas" class="filtro-carpeta" style="display:none;"></div>
-    </div>
+            <input type="search" id="buscador" class="buscador" placeholder="Buscar archivo..."
+                aria-label="Buscar archivo">
+            <div id="pestanas" class="filtro-carpeta" style="display:none;"></div>
+            <div class="barra-subir">
+                <select id="deptoSubida" aria-label="Departamento destino"></select>
+                <input type="file" id="archivoSubida" multiple>
+                <button id="btnSubir" type="button">Subir</button>
+                <span id="msgSubida"></span>
+            </div>
+        </div>
         <div id="listaArchivos" class="grid-archivos">
             <!-- Aquí el JavaScript va a insertar las tarjetas de archivos -->
         </div>
